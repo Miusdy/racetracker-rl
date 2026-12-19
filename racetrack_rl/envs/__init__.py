@@ -1,1 +1,3 @@
-"""环境包：赛道、车辆、传感器、奖励与 Gymnasium 包装。"""
+"""racetrack_rl.envs: 赛道环境及其基础组件。"""
+
+__all__: list[str] = []
