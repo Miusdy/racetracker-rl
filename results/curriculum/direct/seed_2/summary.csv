@@ -1,0 +1,11 @@
+mode,seed,episode,step,eval_success_rate,mean_return,wall_rate,timeout_rate,track_id
+direct,2,0,0,0.0,50.0,0.0,1.0,hard
+direct,2,61,4000,0.0,4.829,1.0,0.0,hard
+direct,2,132,8000,1.0,147.4122,0.0,0.0,hard
+direct,2,205,12000,1.0,146.4129,0.0,0.0,hard
+direct,2,266,16000,1.0,145.9613,0.0,0.0,hard
+direct,2,313,20000,1.0,145.943,0.0,0.0,hard
+direct,2,356,24000,1.0,147.1391,0.0,0.0,hard
+direct,2,399,28000,1.0,147.1548,0.0,0.0,hard
+direct,2,443,32000,1.0,146.1465,0.0,0.0,hard
+direct,2,489,36000,1.0,146.615,0.0,0.0,hard

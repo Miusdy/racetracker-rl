@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+runs/
+checkpoints/
+*.pt
+*.npz
+*.log
+.DS_Store
