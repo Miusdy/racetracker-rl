@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.util
 import json
 import random
@@ -36,6 +37,7 @@ def main() -> None:
     parser.add_argument("--config", default="configs/carracing.yaml")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--output-dir", default="results/carracing")
+    parser.add_argument("--checkpoint-dir", default="checkpoints/carracing")
     args = parser.parse_args()
     cfg = load_config(args.config)
     seed = int(args.seed if args.seed is not None else cfg.get("seed", 0))
@@ -56,6 +58,7 @@ def main() -> None:
     set_seed(seed)
     random.seed(seed)
     np.random.seed(seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     env_cfg = cfg.get("env", {})
     agent_cfg = cfg.get("agent", {})
     train_cfg = cfg.get("training", {})
@@ -65,8 +68,8 @@ def main() -> None:
         discrete=bool(env_cfg.get("discrete", True)),
     )
     n_actions = int(env.action_space.n)
-    q_net = CNNQNetwork(n_actions)
-    target_net = CNNQNetwork(n_actions)
+    q_net = CNNQNetwork(n_actions).to(device)
+    target_net = CNNQNetwork(n_actions).to(device)
     target_net.load_state_dict(q_net.state_dict())
     optimizer = torch.optim.Adam(q_net.parameters(), lr=float(agent_cfg.get("lr", 3e-4)))
     gamma = float(agent_cfg.get("gamma", 0.99))
@@ -79,27 +82,36 @@ def main() -> None:
     eps_decay = int(agent_cfg.get("epsilon_decay_steps", 20000))
     total_steps = int(train_cfg.get("total_steps", 10000))
 
+    def greedy_action(frame: Any) -> int:
+        with torch.no_grad():
+            frame_t = torch.as_tensor(np.array(frame, dtype=np.uint8, copy=True), dtype=torch.uint8, device=device)
+            return int(q_net(frame_t).argmax(dim=1).item())
+
     obs, _ = env.reset(seed=seed)
     losses: list[float] = []
+    curve_rows: list[dict[str, Any]] = []
+    episode_return = 0.0
     for step in range(1, total_steps + 1):
         epsilon = max(eps_end, 1.0 - (1.0 - eps_end) * step / max(eps_decay, 1))
         if rng.random() < epsilon:
             action = int(rng.integers(n_actions))
         else:
-            with torch.no_grad():
-                action = int(q_net(obs).argmax(dim=1).item())
+            action = greedy_action(obs)
         next_obs, reward, terminated, truncated, _ = env.step(action)
+        episode_return += float(reward)
         buffer.append((obs, action, float(reward), next_obs, bool(terminated)))
         obs = next_obs
         if terminated or truncated:
+            curve_rows.append({"seed": seed, "step": step, "return": round(episode_return, 4)})
+            episode_return = 0.0
             obs, _ = env.reset(seed=seed + step)
         if len(buffer) >= batch_size:
             batch = [buffer[i] for i in rng.integers(0, len(buffer), batch_size)]
-            obs_b = torch.as_tensor(np.asarray([b[0] for b in batch]), dtype=torch.uint8)
-            act_b = torch.as_tensor([b[1] for b in batch], dtype=torch.int64)
-            rew_b = torch.as_tensor([b[2] for b in batch], dtype=torch.float32)
-            next_b = torch.as_tensor(np.asarray([b[3] for b in batch]), dtype=torch.uint8)
-            done_b = torch.as_tensor([b[4] for b in batch], dtype=torch.float32)
+            obs_b = torch.as_tensor(np.asarray([b[0] for b in batch]), dtype=torch.uint8, device=device)
+            act_b = torch.as_tensor([b[1] for b in batch], dtype=torch.int64, device=device)
+            rew_b = torch.as_tensor([b[2] for b in batch], dtype=torch.float32, device=device)
+            next_b = torch.as_tensor(np.asarray([b[3] for b in batch]), dtype=torch.uint8, device=device)
+            done_b = torch.as_tensor([b[4] for b in batch], dtype=torch.float32, device=device)
             q = q_net(obs_b).gather(1, act_b.unsqueeze(1)).squeeze(1)
             with torch.no_grad():
                 next_actions = q_net(next_b).argmax(dim=1, keepdim=True)
@@ -121,13 +133,15 @@ def main() -> None:
         done = False
         total = 0.0
         while not done:
-            with torch.no_grad():
-                action = int(q_net(obs).argmax(dim=1).item())
+            action = greedy_action(obs)
             obs, reward, terminated, truncated, _ = env.step(action)
             total += float(reward)
             done = bool(terminated or truncated)
         returns.append(total)
     env.close()
+    checkpoint_dir = Path(args.checkpoint_dir)
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    torch.save(q_net.state_dict(), checkpoint_dir / f"carracing_seed_{seed}.pt")
     report = {
         "experiment": "E7_carracing",
         "status": "completed",
@@ -139,6 +153,16 @@ def main() -> None:
         "target_mean_return": 80.0,
     }
     write_json(report, output_dir / "eval.json")
+    summary_path = output_dir / "summary.csv"
+    with summary_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["seed", "step", "return"])
+        writer.writeheader()
+        for row in curve_rows:
+            writer.writerow(row)
+    try:
+        plot_result_dir(output_dir)
+    except Exception as exc:  # pragma: no cover
+        print(f"warning: plotting failed: {exc}")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
