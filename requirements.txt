@@ -1,0 +1,26 @@
+# racetrack-rl 依赖清单（草案）
+# 说明：核心直接依赖 8 项与 Background.md §7.1 对齐；deepl 环境探测完成后，
+# 由 CI 在干净环境生成精确锁文件 / 回填精确版本，见 docs/env.md。
+# 安装：python -m pip install -r requirements.txt
+
+# ---- 核心直接依赖（必需）----
+numpy>=1.26
+gymnasium>=0.29.1
+torch>=2.2
+pygame>=2.5
+matplotlib>=3.8
+PyYAML>=6.0
+tqdm>=4.66
+pytest>=8.0
+
+# ---- 条件依赖（仅方案 B CarRacing，核心达标后再装）----
+# gymnasium[box2d]
+# Pillow>=10
+
+# ---- 可选依赖（默认不装，按需引入）----
+# stable-baselines3
+# pandas
+# tensorboard
+# imageio[ffmpeg]
+# scipy
+# ruff
