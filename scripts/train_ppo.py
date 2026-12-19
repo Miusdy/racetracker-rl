@@ -63,6 +63,7 @@ def train_single_seed(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     set_seed(seed)
     env, env_type, action_space = _make_env(cfg)
+    eval_env, _, _ = _make_env(cfg)
     obs_dim = int(np.prod(env.observation_space.shape))
     act_dim = int(np.prod(action_space.shape))
     agent_cfg = dict(cfg.get("agent", {}))
@@ -105,9 +106,10 @@ def train_single_seed(
     logger.writeheader()
 
     curve_rows: list[dict[str, Any]] = []
-    obs, _ = env.reset(seed=seed * 100000)
     if env_type == "race":
         obs, _ = env.reset(seed=seed * 100000, options={"track_id": cfg["env"].get("track_id", "medium"), "randomize_start": True})
+    else:
+        obs, _ = env.reset(seed=seed * 100000)
     episode_return = 0.0
     episode_steps = 0
     total_steps_done = 0
@@ -165,7 +167,7 @@ def train_single_seed(
         if result is not None:
             stats = result
         if total_steps_done >= next_eval or total_steps_done >= total_steps:
-            ev = eval_fn(agent, env, eval_episodes, seed * 1000 + total_steps_done)
+            ev = eval_fn(agent, eval_env, eval_episodes, seed * 1000 + total_steps_done)
             curve_rows.append(
                 {
                     "seed": seed,
@@ -183,7 +185,7 @@ def train_single_seed(
     agent.save(checkpoint_dir / f"ppo_seed_{seed}.pt")
     if best_checkpoint.exists():
         agent.load(best_checkpoint)
-    final_stats = eval_fn(agent, env, final_eval_episodes, seed * 7919 + 17)
+    final_stats = eval_fn(agent, eval_env, final_eval_episodes, seed * 7919 + 17)
     final_stats.update(
         {
             "seed": seed,
@@ -193,6 +195,7 @@ def train_single_seed(
         }
     )
     env.close()
+    eval_env.close()
     return final_stats, curve_rows
 
 

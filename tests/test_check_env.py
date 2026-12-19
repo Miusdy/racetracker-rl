@@ -297,4 +297,10 @@ def test_requirements_txt_matches_core_packages():
 
     expected = {spec.distribution: spec.requirement for spec in check_env.CORE_PACKAGES}
     assert len(active) == 8
-    assert active == expected
+    assert set(active) == set(expected)
+    for distribution, requirement in active.items():
+        assert requirement.startswith("=="), (distribution, requirement)
+        version = requirement[2:].strip()
+        assert check_env.satisfies(version, expected[distribution]) is True, (
+            distribution, version, expected[distribution]
+        )

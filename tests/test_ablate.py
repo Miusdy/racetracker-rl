@@ -156,7 +156,8 @@ def test_write_variants_creates_configs_and_commands(tmp_path):
         assert cfg["reward"]["shaping_beta"] == expected_beta
 
 
-def test_write_variants_commands_use_relative_paths(tmp_path):
+def test_write_variants_commands_use_relative_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     variants = ablate.build_variants(
         json.loads(json.dumps(ablate.config_utils.DEFAULT_CONFIG)),
         "reward.shaping_beta", [0])

@@ -28,7 +28,7 @@
 - **评测与实验基础设施**
   - 固定评测协议（关闭塑形口径：`reward_components.total - shaping`）、多种子聚合与 Wilson 区间
   - 配置 schema 校验与默认值合并、统一随机种子、CSV/JSONL 日志、绘图与消融脚本
-  - 405 项单元/集成测试（1 项 Box2D 条件跳过）
+  - 408 项单元/集成测试（未安装 Box2D 时 CarRacing 测试自动跳过）
 
 ## 当前实验结果
 
@@ -41,11 +41,13 @@
 | E2 DQN 无塑形 | 3 种子，各 40k 步，hard 赛道 | 成功率 **100%**，平均回报 241.22 ± 2.14，达到 80% 步数均为 4000 |
 | E3 DQN 有塑形 | 3 种子，各 40k 步，hard 赛道 | 成功率 **100%**，平均回报 241.43 ± 2.06，达到 80% 步数 4000 / 8000 / 4000 |
 | E4 课程学习 vs 直接训练 | 3 种子，各 40k 步，最终 100 回合评测 | 课程学习成功率 **94.67%**，直接训练 **100%**；直接训练达到 80% 所需步数更少 |
+| E6 PPO 连续动作 | 3 种子，各 40960 步，medium 赛道，最终 50 回合评测 | 成功率 **100%**，平均回报 **212.28 ± 0.69** |
+| E7 CarRacing CNN-DQN | 3 种子，各 10000 步，最终 10 回合评测 | 平均回报 **-63.41 ± 34.54**（目标 ≥80，尚未达标；P2 选做项） |
 
 说明：
 
 - E2/E3 仅切换 `reward.shaping_beta`（0 ↔ 1），其余超参、种子与评测协议一致；在当前 40k 步设置下两者均达到 100% 成功率。
-- E6（PPO 3 种子）与 E7（CarRacing）为进阶选做项，代码与配置已提供，正式结果待补。
+- E6 为 P1 连续动作 PPO，E7 为 P2 CarRacing 适配（需要 Box2D，未安装时自动跳过）；详见 `docs/advanced.md`。
 - 所有实验配置与结果目录遵循 `config.yaml`、`summary.csv`、`curve.png`、`eval.json` 约定。
 
 ## 目录结构
@@ -66,7 +68,9 @@ configs/       实验配置（dqn/, dqn_no_shaping.yaml, dqn_shaping.yaml, dqn_h
                ppo.yaml, ppo_race.yaml, carracing.yaml）
 results/       E0/E1/E4 结果、配置、曲线与评测 JSON
 tests/         pytest 单元与集成测试
-docs/          env_design.md, reward_design.md, dqn_design.md
+docs/          env_design.md, reward_design.md, dqn_design.md, advanced.md,
+               interfaces.md, env.md
+.github/       CI workflow、PR/Issue 模板与 CODEOWNERS
 checkpoints/   部分基线/表格 QL checkpoint（训练产物不入库）
 Background.md  项目背景与总体设计
 Roadmap.md     路线图与任务分工
@@ -100,7 +104,7 @@ export MPLBACKEND=Agg
 python -m pytest -q -m "not slow"
 ```
 
-当前结果：`405 passed, 1 skipped`（跳过项为缺少 Box2D 时的 CarRacing 测试）。
+当前结果：安装 Box2D 后 `408 passed`；未安装 Box2D 时 CarRacing 测试自动跳过。
 
 ### 2. DQN 训练冒烟（CartPole）
 
@@ -169,13 +173,20 @@ python scripts/run_curriculum_experiment.py \
 ### 7. 进阶：PPO 与 CarRacing
 
 ```bash
-# PPO（Pendulum 冒烟；configs/ppo_race.yaml 用于自建赛道连续控制）
+# PPO（Pendulum 冒烟）
 python scripts/train_ppo.py \
   --config configs/ppo.yaml --seed 0 \
+  --output-dir runs/ppo-pendulum --checkpoint-dir checkpoints/ppo
+
+# E6：自建赛道连续动作 PPO（3 种子）
+python scripts/train_ppo.py \
+  --config configs/ppo_race.yaml --seeds 0 1 2 \
   --output-dir results/ppo_continuous --checkpoint-dir checkpoints/ppo
 
-# CarRacing（需要安装 gymnasium[box2d]，缺失时自动跳过）
-python scripts/train_carracing.py --config configs/carracing.yaml
+# E7 CarRacing（需要安装 gymnasium[box2d]，缺失时自动跳过；按种子分别运行）
+python scripts/train_carracing.py \
+  --config configs/carracing.yaml --seed 0 \
+  --output-dir results/carracing/seed_0 --checkpoint-dir checkpoints/carracing
 ```
 
 ### 8. 结果绘图与消融
@@ -238,9 +249,13 @@ agent:
 - [`docs/env_design.md`](docs/env_design.md)：环境、赛道与传感器设计
 - [`docs/reward_design.md`](docs/reward_design.md)：奖励函数与势能塑形说明
 - [`docs/dqn_design.md`](docs/dqn_design.md)：DQN 实现、checkpoint 与运行说明
+- [`docs/advanced.md`](docs/advanced.md)：表格 QL、课程学习、PPO 与 CarRacing 进阶模块
+- [`docs/interfaces.md`](docs/interfaces.md)：接口契约（唯一事实源）
+- [`docs/env.md`](docs/env.md)：运行环境、依赖版本与安装决策
 
 ## 已知限制与后续工作
 
-- `docs/advanced.md`、E6（PPO 3 种子）、E7（CarRacing 结果）与 checkpoint Release 上传待补。
+- 实验报告待撰写；`Background.md` 要求的三问可结合 `results/` 中 E0–E7 数据完成。
+- E7 CarRacing 当前 10000 步训练平均回报尚未达到 ≥80 目标，可通过增加训练步数、帧堆叠/图像预处理等方式改进；P2 不阻塞 P0 验收。
 - CarRacing 依赖 `box2d`，未安装时相关测试与脚本按约定跳过，不影响主线验收。
 - 训练默认 `render_mode=None`；服务器无显示环境需设置上文中的 dummy 环境变量。

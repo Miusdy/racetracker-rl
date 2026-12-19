@@ -1,0 +1,10 @@
+{
+  "experiment": "E7_carracing",
+  "final_loss": 0.037116409255977485,
+  "mean_return": -85.5316050840643,
+  "seed": 2,
+  "status": "completed",
+  "std_return": 1.703708045900719,
+  "target_mean_return": 80.0,
+  "total_steps": 10000
+}

@@ -1,0 +1,49 @@
+# 默认公共文件与未单独指定的路径
+* @Miusdy @ZTC99-G
+
+# 环境核心（张天成）
+/racetrack_rl/envs/track.py @ZTC99-G
+/racetrack_rl/envs/car.py @ZTC99-G
+/racetrack_rl/envs/sensors.py @ZTC99-G
+/racetrack_rl/envs/race_env.py @ZTC99-G
+/scripts/baseline_random.py @ZTC99-G
+/docs/env_design.md @ZTC99-G
+
+# 奖励、评测与工具（徐文杰）
+/racetrack_rl/envs/rewards.py @Ella-101
+/racetrack_rl/envs/wrappers.py @Ella-101
+/racetrack_rl/utils/config.py @Ella-101
+/racetrack_rl/utils/logger.py @Ella-101
+/racetrack_rl/utils/metrics.py @Ella-101
+/racetrack_rl/utils/plotting.py @Ella-101
+/scripts/evaluate.py @Ella-101
+/scripts/ablate.py @Ella-101
+/scripts/check_env.py @Ella-101
+/scripts/plot_results.py @Ella-101
+/docs/reward_design.md @Ella-101
+
+# DQN 主线（魏一凡）
+/racetrack_rl/agents/dqn.py @LingJun-user
+/racetrack_rl/agents/replay_buffer.py @LingJun-user
+/racetrack_rl/models/mlp_q.py @LingJun-user
+/racetrack_rl/utils/seed.py @LingJun-user
+/scripts/train.py @LingJun-user
+/docs/dqn_design.md @LingJun-user
+
+# 对照与进阶（李磊）
+/racetrack_rl/agents/tabular_q.py @Miusdy
+/racetrack_rl/agents/ppo.py @Miusdy
+/racetrack_rl/models/actor_critic.py @Miusdy
+/racetrack_rl/models/cnn_q.py @Miusdy
+/racetrack_rl/curriculum.py @Miusdy
+/racetrack_rl/envs/carracing_adapter.py @Miusdy
+/scripts/train_tabular.py @Miusdy
+/scripts/train_ppo.py @Miusdy
+/scripts/train_carracing.py @Miusdy
+/docs/advanced.md @Miusdy
+
+# 公共文件
+/.github/ @Miusdy @ZTC99-G
+/requirements.txt @Miusdy @ZTC99-G
+/docs/interfaces.md @Miusdy @ZTC99-G
+/README.md @Miusdy @ZTC99-G

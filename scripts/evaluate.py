@@ -66,7 +66,7 @@ AGGREGATE_KEYS: tuple[str, ...] = (
 
 _LATERAL_KEYS = ("lateral", "lateral_offset", "lateral_deviation")
 
-DEFAULT_ENV_SPEC = "racetrack_rl.envs.race_env:make_env"
+DEFAULT_ENV_SPEC = "scripts.train:make_env"
 DEFAULT_AGENT_SPEC = "racetrack_rl.agents.dqn:load_agent"
 
 _GOAL_KEYS = ("reached_goal", "is_goal", "success")

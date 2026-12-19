@@ -1,0 +1,46 @@
+{
+  "aggregate": {
+    "mean_return_mean": -63.41206701664666,
+    "mean_return_std": 34.54122097597887,
+    "target_mean_return": 80.0
+  },
+  "experiment": "E7_carracing",
+  "per_seed": [
+    {
+      "experiment": "E7_carracing",
+      "final_loss": 0.06651422682858538,
+      "mean_return": -90.07084045915437,
+      "seed": 0,
+      "status": "completed",
+      "std_return": 1.3476721257612805,
+      "target_mean_return": 80.0,
+      "total_steps": 10000
+    },
+    {
+      "experiment": "E7_carracing",
+      "final_loss": 0.029035907768266044,
+      "mean_return": -14.633755506721311,
+      "seed": 1,
+      "status": "completed",
+      "std_return": 23.77317187660667,
+      "target_mean_return": 80.0,
+      "total_steps": 10000
+    },
+    {
+      "experiment": "E7_carracing",
+      "final_loss": 0.037116409255977485,
+      "mean_return": -85.5316050840643,
+      "seed": 2,
+      "status": "completed",
+      "std_return": 1.703708045900719,
+      "target_mean_return": 80.0,
+      "total_steps": 10000
+    }
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "status": "completed"
+}

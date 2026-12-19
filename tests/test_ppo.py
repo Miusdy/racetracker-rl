@@ -77,3 +77,24 @@ def test_ppo_config_from_dict():
     cfg = PPOConfig.from_dict({"obs_dim": 4, "act_dim": 2, "hidden_sizes": [32, 32]})
     assert cfg.obs_dim == 4 and cfg.act_dim == 2
     assert cfg.hidden_sizes == (32, 32)
+
+
+def test_ppo_training_loop_uses_separate_eval_env(tmp_path):
+    from scripts.train_ppo import train_single_seed
+
+    cfg = {
+        "seed": 0,
+        "reward": {},
+        "env": {"type": "race", "track_id": "straight", "max_steps": 30},
+        "agent": {
+            "type": "ppo", "hidden_sizes": [8], "lr": 0.001, "gamma": 0.99,
+            "n_steps": 32, "epochs": 1, "minibatch_size": 16, "seed": 0,
+        },
+        "training": {
+            "total_steps": 64, "eval_interval_steps": 32,
+            "eval_episodes": 1, "final_eval_episodes": 1,
+        },
+    }
+    metrics, rows = train_single_seed(cfg, 0, tmp_path, tmp_path / "ckpt")
+    assert metrics["total_steps"] == 64
+    assert rows and all("eval_success_rate" in row for row in rows)
