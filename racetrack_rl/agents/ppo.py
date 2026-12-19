@@ -10,7 +10,7 @@ import torch
 import torch.nn as nn
 
 from ..models.actor_critic import ActorCritic
-from ..utils.seed import set_seed
+from ..utils.seed import seed_everything
 
 
 @dataclass
@@ -94,7 +94,7 @@ class PPOAgent:
         if config.obs_dim <= 0 or config.act_dim <= 0:
             raise ValueError("obs_dim and act_dim must be positive")
         self.config = config
-        set_seed(config.seed)
+        seed_everything(config.seed)
         self.model = ActorCritic(
             config.obs_dim, config.act_dim, hidden_sizes=config.hidden_sizes
         )

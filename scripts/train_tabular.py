@@ -16,16 +16,14 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from common import build_env, evaluate_policy, mean_std, write_json  # noqa: E402
-from plot_results import plot_result_dir  # noqa: E402
+from common import build_env, evaluate_policy, mean_std, write_json, load_config, save_config, plot_result_dir  # noqa: E402
 from racetrack_rl.agents.tabular_q import (  # noqa: E402
     StateDiscretizer,
     TabularQAgent,
     TabularQConfig,
     estimate_state_space_size,
 )
-from racetrack_rl.utils.config import load_config, save_config  # noqa: E402
-from racetrack_rl.utils.seed import set_seed  # noqa: E402
+from racetrack_rl.utils.seed import seed_everything as set_seed  # noqa: E402
 
 
 def _discretizer_from_config(agent_cfg: dict[str, Any], n_rays_total: int) -> StateDiscretizer:
@@ -64,7 +62,7 @@ def train_single_seed(
     randomize_start = bool(env_cfg.get("randomize_start", True))
 
     env = build_env(cfg)
-    discretizer = _discretizer_from_config(agent_cfg, env.n_rays)
+    discretizer = _discretizer_from_config(agent_cfg, int(getattr(env, "_n_rays", 7)))
     q_cfg = TabularQConfig.from_dict(agent_cfg)
     q_cfg.seed = seed
     if "gamma" not in agent_cfg:

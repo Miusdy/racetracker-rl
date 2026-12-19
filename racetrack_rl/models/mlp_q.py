@@ -1,29 +1,19 @@
-"""MLP Q-network for DQN."""
-from __future__ import annotations
-
-from typing import Sequence
-
+"""A fully connected action-value network."""
 import torch
-import torch.nn as nn
+from torch import nn
 
 
-class MLPQNetwork(nn.Module):
-    """Fully connected Q-network mapping observations to action values."""
-
-    def __init__(
-        self,
-        obs_dim: int,
-        n_actions: int,
-        hidden_sizes: Sequence[int] = (128, 128),
-    ) -> None:
+class MLPQ(nn.Module):
+    def __init__(self, obs_dim: int, action_dim: int, hidden: tuple[int, ...] = (128, 128)):
         super().__init__()
+        if min(obs_dim, action_dim, *hidden) <= 0:
+            raise ValueError("Network dimensions must be positive")
         layers: list[nn.Module] = []
-        last = int(obs_dim)
-        for h in hidden_sizes:
-            layers.append(nn.Linear(last, int(h)))
-            layers.append(nn.ReLU())
-            last = int(h)
-        layers.append(nn.Linear(last, int(n_actions)))
+        size = obs_dim
+        for width in hidden:
+            layers.extend((nn.Linear(size, width), nn.ReLU()))
+            size = width
+        layers.append(nn.Linear(size, action_dim))
         self.net = nn.Sequential(*layers)
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:

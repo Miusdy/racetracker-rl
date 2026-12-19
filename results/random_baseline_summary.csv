@@ -1,0 +1,5 @@
+group,episodes,success_rate,crash_rate,timeout_rate,mean_steps,mean_crash_step,mean_return
+seed=0,100,0.0,1.0,0.0,44.59,44.59,2.54
+seed=1,100,0.0,1.0,0.0,46.08,46.08,2.998
+seed=2,100,0.0,1.0,0.0,43.01,43.01,2.346
+overall,300,0.0,1.0,0.0,44.56,44.56,2.628

@@ -1,0 +1,8 @@
+seed: 0
+reward:
+  shaping_beta: 1
+env:
+  track_id: straight
+  action_mode: discrete5
+agent:
+  name: dqn

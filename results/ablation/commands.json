@@ -1,0 +1,27 @@
+{
+  "out_dir": "results/ablation",
+  "n_variants": 1,
+  "seeds": [
+    0
+  ],
+  "variants": [
+    {
+      "name": "shaping_beta_0",
+      "variable": "reward.shaping_beta",
+      "value": 0,
+      "seeds": [
+        {
+          "seed": 0,
+          "config": "results/ablation/configs/shaping_beta_0/seed_0.yaml",
+          "commands": [
+            "python scripts/train.py --config results/ablation/configs/shaping_beta_0/seed_0.yaml --seed 0",
+            "python scripts/evaluate.py --episodes 100 --checkpoint checkpoints/shaping_beta_0/seed_0/best.pt --seeds 0 --out results/ablation/shaping_beta_0/seed_0"
+          ]
+        }
+      ]
+    }
+  ],
+  "files": {
+    "commands": "results/ablation/commands.json"
+  }
+}

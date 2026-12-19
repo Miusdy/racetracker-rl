@@ -21,11 +21,10 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from common import write_json  # noqa: E402
+from common import write_json, load_config, save_config, plot_result_dir  # noqa: E402
 from racetrack_rl.envs.carracing_adapter import detect_carracing_id, make_carracing  # noqa: E402
 from racetrack_rl.models.cnn_q import CNNQNetwork  # noqa: E402
-from racetrack_rl.utils.config import load_config, save_config  # noqa: E402
-from racetrack_rl.utils.seed import set_seed  # noqa: E402
+from racetrack_rl.utils.seed import seed_everything as set_seed  # noqa: E402
 
 
 def _box2d_available() -> bool:

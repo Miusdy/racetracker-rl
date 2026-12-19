@@ -16,11 +16,9 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from common import build_env, evaluate_policy, mean_std, write_json  # noqa: E402
-from plot_results import plot_result_dir  # noqa: E402
+from common import build_env, evaluate_policy, mean_std, write_json, load_config, save_config, plot_result_dir  # noqa: E402
 from racetrack_rl.agents.ppo import PPOAgent, PPOConfig  # noqa: E402
-from racetrack_rl.utils.config import load_config, save_config  # noqa: E402
-from racetrack_rl.utils.seed import set_seed  # noqa: E402
+from racetrack_rl.utils.seed import seed_everything as set_seed  # noqa: E402
 
 
 def _make_env(cfg: dict[str, Any]) -> tuple[Any, str, Any]:

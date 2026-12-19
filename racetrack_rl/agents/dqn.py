@@ -1,183 +1,159 @@
-"""Deep Q-Network agent."""
-from __future__ import annotations
-
+"""Discrete-action DQN with optional Double DQN targets."""
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import torch
-import torch.nn as nn
+from torch.nn import functional as F
 
-from ..models.mlp_q import MLPQNetwork
-from ..utils.seed import set_seed
-from .replay_buffer import ReplayBuffer
+from racetrack_rl.agents.replay_buffer import ReplayBuffer, Transition
+from racetrack_rl.models.mlp_q import MLPQ
 
 
 @dataclass
 class DQNConfig:
-    obs_dim: int = 0
-    n_actions: int = 5
-    hidden_sizes: tuple[int, ...] = (128, 128)
-    lr: float = 3e-4
     gamma: float = 0.99
+    learning_rate: float = 3e-4
     batch_size: int = 64
-    buffer_capacity: int = 100000
-    warmup_steps: int = 1000
-    target_update_interval: int = 1000
+    capacity: int = 100_000
+    target_interval: int = 1000
     epsilon_start: float = 1.0
     epsilon_end: float = 0.05
-    epsilon_decay_steps: int = 20000
+    epsilon_decay_steps: int = 20_000
+    warmup: int = 1000
+    hidden: tuple[int, ...] = (128, 128)
     double_dqn: bool = True
-    grad_clip: float = 10.0
-    seed: int = 0
+    loss: str = "huber"
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.gamma <= 1 or self.learning_rate <= 0:
+            raise ValueError("Invalid discount or learning rate")
+        if not 0 <= self.epsilon_end <= self.epsilon_start <= 1:
+            raise ValueError("Invalid epsilon range")
+        self.hidden = tuple(self.hidden)
+        if not self.hidden or any(n <= 0 for n in self.hidden):
+            raise ValueError("Hidden sizes must be positive")
+        if self.loss not in ("huber", "mse"):
+            raise ValueError("Unsupported loss")
+        if self.epsilon_decay_steps < 0 or min(self.batch_size, self.capacity, self.target_interval) <= 0:
+            raise ValueError("Sizes and intervals must be positive")
+        if self.capacity < self.batch_size or self.warmup < 0:
+            raise ValueError("Invalid replay capacity or warmup")
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> "DQNConfig":
-        data = dict(data or {})
-        if "hidden_sizes" in data and data["hidden_sizes"] is not None:
-            data["hidden_sizes"] = tuple(int(h) for h in data["hidden_sizes"])
-        if "n_actions" in data:
-            data.setdefault("n_actions", data["n_actions"])
-        known = set(cls.__dataclass_fields__)  # type: ignore[attr-defined]
-        return cls(**{k: v for k, v in data.items() if k in known})
+    def from_schema(cls, agent: dict) -> "DQNConfig":
+        """Translate the shared, validated agent configuration."""
+        if agent["name"] != "dqn":
+            raise ValueError("Expected agent.name=dqn")
+        return cls(gamma=agent["gamma"], learning_rate=agent["lr"],
+                   batch_size=agent["batch_size"], capacity=agent["buffer_capacity"],
+                   target_interval=agent["target_update_steps"], epsilon_start=agent["eps_start"],
+                   epsilon_end=agent["eps_end"], epsilon_decay_steps=agent["eps_decay_steps"],
+                   warmup=agent["warmup_steps"], hidden=tuple(agent["hidden_sizes"]), loss=agent["loss"])
+
+
+def td_targets(rewards: torch.Tensor, terminated: torch.Tensor,
+               next_values: torch.Tensor, gamma: float) -> torch.Tensor:
+    """Only true termination suppresses bootstrapping."""
+    return rewards + gamma * (1 - terminated.float()) * next_values
 
 
 class DQNAgent:
-    """DQN with replay buffer, target network, epsilon-greedy and Huber loss."""
-
-    def __init__(
-        self,
-        obs_dim: int | None = None,
-        n_actions: int | None = None,
-        config: DQNConfig | None = None,
-        seed: int | None = None,
-    ) -> None:
-        if config is None:
-            config = DQNConfig(
-                obs_dim=int(obs_dim or 0),
-                n_actions=int(n_actions or 5),
-                seed=int(seed or 0),
-            )
-        else:
-            if obs_dim is not None:
-                config.obs_dim = int(obs_dim)
-            if n_actions is not None:
-                config.n_actions = int(n_actions)
-            if seed is not None:
-                config.seed = int(seed)
-        if config.obs_dim <= 0:
-            raise ValueError("obs_dim must be positive")
-        self.config = config
-        set_seed(config.seed)
-        self.device = torch.device("cpu")
-        self.q_net = MLPQNetwork(config.obs_dim, config.n_actions, config.hidden_sizes).to(self.device)
-        self.target_net = MLPQNetwork(config.obs_dim, config.n_actions, config.hidden_sizes).to(self.device)
-        self.target_net.load_state_dict(self.q_net.state_dict())
-        self.target_net.eval()
-        self.optimizer = torch.optim.Adam(self.q_net.parameters(), lr=config.lr)
-        self.buffer = ReplayBuffer(config.buffer_capacity, config.obs_dim, seed=config.seed)
-        self.rng = np.random.default_rng(config.seed)
-        self.epsilon = float(config.epsilon_start)
-        self.total_steps = 0
-        self.learn_steps = 0
+    def __init__(self, obs_dim: int, action_dim: int, config: DQNConfig | None = None,
+                 seed: int = 0, device: str = "cpu"):
+        self.config = config or DQNConfig()
+        self.obs_dim, self.action_dim = int(obs_dim), int(action_dim)
+        self.device = torch.device(device)
+        self.rng = np.random.default_rng(seed)
+        self.buffer = ReplayBuffer(self.config.capacity, obs_dim, seed)
+        self.online = MLPQ(obs_dim, action_dim, tuple(self.config.hidden)).to(self.device)
+        self.target = MLPQ(obs_dim, action_dim, tuple(self.config.hidden)).to(self.device)
+        self.target.load_state_dict(self.online.state_dict())
+        self.target.eval()
+        self.optimizer = torch.optim.Adam(self.online.parameters(), lr=self.config.learning_rate)
+        self.steps = 0
         self.target_syncs = 0
-        self.last_q_mean = 0.0
 
-    def decay_epsilon(self) -> float:
-        cfg = self.config
-        if cfg.epsilon_decay_steps <= 0:
-            self.epsilon = cfg.epsilon_end
-        else:
-            frac = min(self.total_steps / cfg.epsilon_decay_steps, 1.0)
-            self.epsilon = cfg.epsilon_start + frac * (cfg.epsilon_end - cfg.epsilon_start)
-        return self.epsilon
-
-    @torch.no_grad()
-    def q_values(self, obs: np.ndarray) -> np.ndarray:
-        obs_t = torch.as_tensor(np.asarray(obs, dtype=np.float32), dtype=torch.float32)
-        if obs_t.ndim == 1:
-            obs_t = obs_t.unsqueeze(0)
-        return self.q_net(obs_t).squeeze(0).cpu().numpy()
+    @property
+    def epsilon(self) -> float:
+        if self.config.epsilon_decay_steps == 0:
+            return self.config.epsilon_end
+        fraction = min(1.0, self.steps / self.config.epsilon_decay_steps)
+        return self.config.epsilon_start + fraction * (self.config.epsilon_end - self.config.epsilon_start)
 
     def act(self, obs: np.ndarray, explore: bool = True) -> int:
+        x = np.asarray(obs, dtype=np.float32)
+        if x.shape != (self.obs_dim,):
+            raise ValueError("Unexpected observation shape")
         if explore and self.rng.random() < self.epsilon:
-            return int(self.rng.integers(self.config.n_actions))
-        return int(np.argmax(self.q_values(obs)))
-
-    def observe(self, transition: Any) -> None:
-        self.buffer.add(transition)
-        self.total_steps += 1
-        self.decay_epsilon()
-
-    def _compute_targets(self, rewards: torch.Tensor, next_obs: torch.Tensor, terminated: torch.Tensor) -> torch.Tensor:
+            return int(self.rng.integers(self.action_dim))
         with torch.no_grad():
-            if self.config.double_dqn:
-                next_actions = self.q_net(next_obs).argmax(dim=1, keepdim=True)
-                next_q = self.target_net(next_obs).gather(1, next_actions).squeeze(1)
-            else:
-                next_q = self.target_net(next_obs).max(dim=1).values
-            # terminated mask only: truncated timeouts keep bootstrapping.
-            return rewards + self.config.gamma * next_q * (1.0 - terminated)
+            return int(self.online(torch.as_tensor(x, device=self.device)).argmax().item())
+
+    def observe(self, transition: Transition) -> None:
+        if not 0 <= transition.action < self.action_dim:
+            raise ValueError("Invalid action")
+        self.buffer.add(transition)
+        self.steps += 1
 
     def update(self) -> dict[str, float] | None:
-        cfg = self.config
-        if len(self.buffer) < max(cfg.batch_size, cfg.warmup_steps):
+        if self.steps < self.config.warmup or len(self.buffer) < self.config.batch_size:
             return None
-        batch = self.buffer.sample(cfg.batch_size)
-        obs = torch.as_tensor(batch["obs"], dtype=torch.float32, device=self.device)
-        actions = torch.as_tensor(batch["actions"], dtype=torch.int64, device=self.device)
-        rewards = torch.as_tensor(batch["rewards"], dtype=torch.float32, device=self.device)
-        next_obs = torch.as_tensor(batch["next_obs"], dtype=torch.float32, device=self.device)
-        terminated = torch.as_tensor(batch["terminated"], dtype=torch.float32, device=self.device)
-
-        q_values = self.q_net(obs).gather(1, actions.unsqueeze(1)).squeeze(1)
-        targets = self._compute_targets(rewards, next_obs, terminated)
-        loss = nn.functional.smooth_l1_loss(q_values, targets)
-
+        batch = {k: torch.as_tensor(v, device=self.device)
+                 for k, v in self.buffer.sample(self.config.batch_size).items()}
+        q = self.online(batch["obs"]).gather(1, batch["actions"].unsqueeze(1)).squeeze(1)
+        with torch.no_grad():
+            next_q = self.target(batch["next_obs"])
+            if self.config.double_dqn:
+                actions = self.online(batch["next_obs"]).argmax(dim=1, keepdim=True)
+                values = next_q.gather(1, actions).squeeze(1)
+            else:
+                values = next_q.max(dim=1).values
+            targets = td_targets(batch["rewards"], batch["terminated"], values, self.config.gamma)
+        loss = F.smooth_l1_loss(q, targets) if self.config.loss == "huber" else F.mse_loss(q, targets)
         self.optimizer.zero_grad()
         loss.backward()
-        nn.utils.clip_grad_norm_(self.q_net.parameters(), cfg.grad_clip)
         self.optimizer.step()
-        self.learn_steps += 1
-        self.last_q_mean = float(q_values.detach().mean().item())
-
-        synced = False
-        if cfg.target_update_interval > 0 and self.learn_steps % cfg.target_update_interval == 0:
-            self.target_net.load_state_dict(self.q_net.state_dict())
+        if self.steps % self.config.target_interval == 0:
+            self.target.load_state_dict(self.online.state_dict())
             self.target_syncs += 1
-            synced = True
-        return {
-            "loss": float(loss.item()),
-            "q_mean": self.last_q_mean,
-            "target_synced": 1.0 if synced else 0.0,
-        }
+        return {"loss": float(loss.item()), "q_mean": float(q.detach().mean().item()),
+                "target_syncs": float(self.target_syncs)}
 
     def save(self, path: str | Path) -> None:
-        p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(
-            {
-                "q_net": self.q_net.state_dict(),
-                "target_net": self.target_net.state_dict(),
-                "optimizer": self.optimizer.state_dict(),
-                "config": asdict(self.config),
-                "total_steps": self.total_steps,
-                "learn_steps": self.learn_steps,
-                "target_syncs": self.target_syncs,
-                "epsilon": self.epsilon,
-            },
-            p,
-        )
+        """Save model, optimizer and replay state for continuation."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"config": asdict(self.config), "obs_dim": self.obs_dim,
+                    "action_dim": self.action_dim, "online": self.online.state_dict(),
+                    "target": self.target.state_dict(), "optimizer": self.optimizer.state_dict(),
+                    "steps": self.steps, "target_syncs": self.target_syncs,
+                    "rng": self.rng.bit_generator.state, "replay": self.buffer.state_dict()}, path)
 
-    def load(self, path: str | Path) -> "DQNAgent":
-        payload = torch.load(Path(path), map_location="cpu", weights_only=False)
-        self.q_net.load_state_dict(payload["q_net"])
-        self.target_net.load_state_dict(payload.get("target_net", payload["q_net"]))
-        if "optimizer" in payload:
-            self.optimizer.load_state_dict(payload["optimizer"])
-        self.total_steps = int(payload.get("total_steps", 0))
-        self.learn_steps = int(payload.get("learn_steps", 0))
-        self.target_syncs = int(payload.get("target_syncs", 0))
-        self.epsilon = float(payload.get("epsilon", self.epsilon))
-        return self
+    def load(self, path: str | Path) -> None:
+        state = torch.load(path, map_location=self.device, weights_only=True)
+        if (state["obs_dim"], state["action_dim"], asdict(DQNConfig(**state["config"]))) != (
+                self.obs_dim, self.action_dim, asdict(self.config)):
+            raise ValueError("Checkpoint dimensions or configuration do not match")
+        self.online.load_state_dict(state["online"])
+        self.target.load_state_dict(state["target"])
+        self.optimizer.load_state_dict(state["optimizer"])
+        self.steps = state["steps"]
+        self.target_syncs = state["target_syncs"]
+        self.rng.bit_generator.state = state["rng"]
+        self.buffer = ReplayBuffer(self.config.capacity, self.obs_dim)
+        if "replay" in state:
+            self.buffer.load_state_dict(state["replay"])
+        else:
+            import warnings
+            warnings.warn("Legacy checkpoint has no replay; samples must be collected again.", stacklevel=2)
+
+
+def load_agent(checkpoint: str | Path | None = None) -> DQNAgent:
+    """Load an agent using the dimensions and configuration stored in a checkpoint."""
+    if checkpoint is None:
+        raise ValueError("A checkpoint is required")
+    state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    agent = DQNAgent(state["obs_dim"], state["action_dim"], DQNConfig(**state["config"]))
+    agent.load(checkpoint)
+    return agent

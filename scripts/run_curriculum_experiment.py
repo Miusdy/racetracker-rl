@@ -17,9 +17,7 @@ REPO_ROOT = SCRIPT_DIR.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from common import mean_std, write_json  # noqa: E402
-from plot_results import plot_result_dir  # noqa: E402
-from racetrack_rl.utils.config import load_config, save_config  # noqa: E402
+from common import mean_std, write_json, load_config, save_config, plot_result_dir  # noqa: E402
 
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
@@ -53,7 +51,7 @@ def main() -> None:
             leaf = mode_dir / f"seed_{seed}"
             cmd = [
                 sys.executable,
-                str(SCRIPT_DIR / "train.py"),
+                str(SCRIPT_DIR / "train_race.py"),
                 "--config",
                 str(config_path),
                 "--seed",

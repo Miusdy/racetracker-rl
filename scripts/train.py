@@ -1,290 +1,178 @@
-"""Train DQN on the race environment, optionally with a curriculum."""
+"""Train a discrete DQN with shared configuration and logging."""
 from __future__ import annotations
 
 import argparse
-import csv
-import sys
+import importlib
+import json
+from functools import partial
 from pathlib import Path
-from typing import Any
+import sys
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-REPO_ROOT = SCRIPT_DIR.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common import build_env, evaluate_policy, write_json  # noqa: E402
-from plot_results import plot_result_dir  # noqa: E402
-from racetrack_rl.agents.dqn import DQNAgent, DQNConfig  # noqa: E402
-from racetrack_rl.curriculum import CurriculumConfig, CurriculumManager  # noqa: E402
-from racetrack_rl.utils.config import load_config, save_config  # noqa: E402
-from racetrack_rl.utils.seed import set_seed  # noqa: E402
+import gymnasium as gym
+import numpy as np
+import yaml
+
+from racetrack_rl.agents.dqn import DQNAgent, DQNConfig
+from racetrack_rl.agents.replay_buffer import Transition
+from racetrack_rl.utils.config import load_config, resolve_config
+from racetrack_rl.utils.logger import MetricsLogger, TRAIN_LOG_FIELDS
+from racetrack_rl.utils.seed import seed_everything
+
+
+def resolve(spec: str):
+    """Resolve a callable using the evaluation script's module:attribute convention."""
+    module, symbol = spec.split(":", 1)
+    obj = importlib.import_module(module)
+    for part in symbol.split("."):
+        obj = getattr(obj, part)
+    if not callable(obj):
+        raise ValueError(f"Not a callable factory: {spec}")
+    return obj
+
+
+def make_env(*, seed: int, config: dict | None = None, evaluation: bool = False):
+    """Build a race environment. Evaluation always disables shaping."""
+    cfg = config or resolve_config({"seed": seed, "reward": {}, "env": {}, "agent": {}})
+    reward = dict(cfg["reward"])
+    if evaluation or config is None:
+        reward["shaping_beta"] = 0.0
+    env_cfg = cfg["env"]
+    reward_config = resolve("racetrack_rl.envs.rewards:RewardConfig")(**reward)
+    reward_fn = resolve("racetrack_rl.envs.rewards:RewardFunction")(reward_config)
+    env = resolve("racetrack_rl.envs.race_env:RaceEnv")(
+        reward_fn=reward_fn, track_id=env_cfg["track_id"], action_mode=env_cfg["action_mode"],
+        max_steps=env_cfg["max_steps"], render_mode=env_cfg["render_mode"],
+        ray_angles_deg=np.linspace(-90, 90, env_cfg["n_rays"]),
+    )
+    env.action_space.seed(seed)
+    return env
+
+
+def make_cartpole_env(*, seed: int):
+    """Provide a Gymnasium smoke-test factory with the same seed signature."""
+    env = gym.make("CartPole-v1")
+    env.action_space.seed(seed)
+    return env
+
+
+def evaluate(env, agent: DQNAgent, episodes: int, seed: int) -> dict:
+    """Use the same unshaped return convention as scripts/evaluate.py."""
+    from scripts.evaluate import episode_success, unshaped_reward
+
+    if episodes < 1:
+        raise ValueError("episodes must be positive")
+    returns, successes = [], []
+    for i in range(episodes):
+        obs, info = env.reset(seed=seed + i)
+        total = 0.0
+        while True:
+            obs, reward, terminated, truncated, info = env.step(agent.act(obs, explore=False))
+            total += unshaped_reward(reward, info)
+            if terminated or truncated:
+                break
+        returns.append(total)
+        if any(key in info for key in ("success", "reached_goal", "is_goal", "outcome")):
+            successes.append(float(episode_success(info, terminated, truncated)))
+    result = {"mean_return": sum(returns) / episodes}
+    if successes:
+        result["success_rate"] = sum(successes) / len(successes)
+    return result
+
+
+def train(config: dict, seed: int, steps: int, output: Path, *,
+          env_factory=None, curriculum=None, eval_interval: int = 10_000,
+          eval_episodes: int = 20, resume: str | None = None) -> None:
+    cfg = resolve_config({**config, "seed": seed})
+    if min(steps, eval_interval, eval_episodes) < 1:
+        raise ValueError("steps and evaluation settings must be positive")
+    seed_everything(seed)
+    if env_factory is None:
+        train_factory = partial(make_env, config=cfg)
+        eval_factory = partial(make_env, config=cfg, evaluation=True)
+    else:
+        # Both factories follow the evaluate.py contract: factory(seed=...).
+        train_factory = eval_factory = env_factory
+    env = train_factory(seed=seed)
+    eval_env = None
+    try:
+        eval_env = eval_factory(seed=seed + 100_000)
+        if not isinstance(env.action_space, gym.spaces.Discrete) or len(env.observation_space.shape) != 1:
+            raise ValueError("DQN requires vector observations and discrete actions")
+        agent = DQNAgent(env.observation_space.shape[0], env.action_space.n,
+                         DQNConfig.from_schema(cfg["agent"]), seed=seed)
+        if resume:
+            agent.load(resume)
+        output = Path(output)
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "config.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+        eval_stats = {}
+
+        def reset(episode: int):
+            options = {"track_id": curriculum.select(episode, eval_stats)} if curriculum else None
+            return env.reset(seed=seed if episode == 0 else None, options=options)[0]
+
+        obs = reset(0)
+        episode, total = 0, 0.0
+        metrics = {}
+        best = float("-inf")
+        with MetricsLogger(output, fieldnames=TRAIN_LOG_FIELDS, filename="train") as logger:
+            for step in range(1, steps + 1):
+                action = agent.act(obs)
+                next_obs, reward, terminated, truncated, info = env.step(action)
+                agent.observe(Transition(obs, action, reward, next_obs, terminated, truncated))
+                update = agent.update()
+                if update is not None:
+                    metrics = update
+                total += reward
+                obs = next_obs
+                done = terminated or truncated
+                eval_now = step % eval_interval == 0 or step == steps
+                if eval_now:
+                    eval_stats = evaluate(eval_env, agent, eval_episodes, seed + 100_000)
+                    if curriculum:
+                        curriculum.update(eval_stats)
+                    score = eval_stats.get("success_rate", eval_stats["mean_return"])
+                    if score > best:
+                        best = score
+                        agent.save(output / "best.pt")
+                    (output / "eval.json").write_text(json.dumps(eval_stats, indent=2), encoding="utf-8")
+                if done or eval_now:
+                    logger.log({"episode": episode, "step": agent.steps, "return": total,
+                                "success": info.get("success", "") if done else "",
+                                "epsilon": agent.epsilon, **metrics,
+                                "eval_success_rate": eval_stats.get("success_rate", "") if eval_now else "",
+                                "track_id": info.get("track_id", ""), "seed": seed})
+                if done:
+                    episode += 1
+                    total = 0.0
+                    if step < steps:
+                        obs = reset(episode)
+        agent.save(output / "last.pt")
+    finally:
+        env.close()
+        if eval_env is not None:
+            eval_env.close()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--checkpoint-dir", default="checkpoints")
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--steps", type=int, default=200_000)
+    parser.add_argument("--output", type=Path, default=Path("runs/dqn"))
+    parser.add_argument("--env-spec", help="Optional factory with signature factory(seed=...)")
+    parser.add_argument("--curriculum-spec", help="Optional factory accepting the validated config")
+    parser.add_argument("--eval-interval", type=int, default=10_000)
+    parser.add_argument("--eval-episodes", type=int, default=20)
+    parser.add_argument("--resume", help="Checkpoint to restore")
     args = parser.parse_args()
-
-    cfg = load_config(args.config)
-    seed = int(args.seed if args.seed is not None else cfg["seed"])
-    set_seed(seed)
-    env_cfg = dict(cfg.get("env", {}))
-    agent_cfg = dict(cfg.get("agent", {}))
-    train_cfg = dict(cfg.get("training", {}))
-    curriculum_cfg = dict(cfg.get("curriculum", {}))
-    curriculum_enabled = bool(curriculum_cfg.get("enabled", False))
-    mode = str(cfg.get("mode", "curriculum" if curriculum_enabled else "direct"))
-    base_track = str(env_cfg.get("track_id", "hard"))
-
-    env = build_env(cfg)
-    dqn_cfg = DQNConfig.from_dict(agent_cfg)
-    dqn_cfg.obs_dim = int(env.observation_space.shape[0])
-    dqn_cfg.n_actions = int(env.action_space.n)
-    dqn_cfg.seed = seed
-    if "gamma" not in agent_cfg:
-        dqn_cfg.gamma = float(cfg.get("reward", {}).get("gamma", dqn_cfg.gamma))
-    agent = DQNAgent(config=dqn_cfg, seed=seed)
-
-    manager: CurriculumManager | None = None
-    if curriculum_enabled:
-        curr_keys = {k: v for k, v in curriculum_cfg.items() if k != "enabled"}
-        manager = CurriculumManager(CurriculumConfig.from_dict(curr_keys))
-
-    total_steps = int(train_cfg.get("total_steps", 80000))
-    eval_interval_steps = int(train_cfg.get("eval_interval_steps", 4000))
-    eval_episodes = int(train_cfg.get("eval_episodes", 20))
-    final_eval_episodes = int(train_cfg.get("final_eval_episodes", 100))
-    train_randomize = bool(env_cfg.get("randomize_start", True))
-
-    eval_envs: dict[str, Any] = {}
-
-    def get_eval_env(track_id: str) -> Any:
-        if track_id not in eval_envs:
-            eval_envs[track_id] = build_env(
-                cfg, track_id=track_id, reward_override={"shaping_beta": 0.0}
-            )
-        return eval_envs[track_id]
-
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    checkpoint_dir = Path(args.checkpoint_dir)
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    final_checkpoint = checkpoint_dir / f"{mode}_seed_{seed}.pt"
-    best_checkpoint = checkpoint_dir / f"{mode}_seed_{seed}_best.pt"
-
-    log_path = output_dir / "train_log.csv"
-    log_fields = [
-        "episode",
-        "step",
-        "return",
-        "success",
-        "epsilon",
-        "loss",
-        "eval_success_rate",
-        "track_id",
-        "seed",
-        "q_mean",
-        "target_syncs",
-    ]
-    log_fh = log_path.open("w", newline="", encoding="utf-8")
-    logger = csv.DictWriter(log_fh, fieldnames=log_fields)
-    logger.writeheader()
-
-    curve_rows: list[dict[str, Any]] = []
-    stage_durations: list[dict[str, Any]] = []
-    stage_start_step = 0
-    stage_episodes = 0
-    best_score = (-1.0, -1e18)
-    last_eval_success = 0.0
-    next_eval_step = eval_interval_steps
-
-    # Initial evaluation at step 0 for a complete learning curve.
-    initial_track = manager.current_track_id if manager else base_track
-    init_stats = evaluate_policy(
-        agent,
-        get_eval_env(initial_track),
-        episodes=eval_episodes,
-        seed=seed * 100000,
-        randomize_start=True,
-    )
-    last_eval_success = float(init_stats["success_rate"])
-    curve_rows.append(
-        {
-            "mode": mode,
-            "seed": seed,
-            "episode": 0,
-            "step": 0,
-            "eval_success_rate": round(last_eval_success, 4),
-            "mean_return": round(float(init_stats["mean_return"]), 4),
-            "wall_rate": round(float(init_stats["wall_rate"]), 4),
-            "timeout_rate": round(float(init_stats["timeout_rate"]), 4),
-            "track_id": initial_track,
-        }
-    )
-
-    episode = 0
-    last_loss = 0.0
-    while agent.total_steps < total_steps:
-        episode += 1
-        track_id = manager.current_track_id if manager else base_track
-        stage_episodes += 1
-        obs, _ = env.reset(
-            seed=seed * 1000000 + episode,
-            options={"track_id": track_id, "randomize_start": train_randomize},
-        )
-        done = False
-        ep_return = 0.0
-        info: dict[str, Any] = {}
-        while not done and agent.total_steps < total_steps:
-            action = agent.act(obs, explore=True)
-            next_obs, reward, terminated, truncated, info = env.step(action)
-            agent.observe((obs, action, reward, next_obs, terminated, truncated))
-            stats = agent.update()
-            if stats is not None:
-                last_loss = float(stats["loss"])
-            obs = next_obs
-            ep_return += float(reward)
-            done = bool(terminated or truncated)
-
-            if agent.total_steps >= next_eval_step and agent.total_steps < total_steps:
-                eval_track = manager.current_track_id if manager else base_track
-                eval_stats = evaluate_policy(
-                    agent,
-                    get_eval_env(eval_track),
-                    episodes=eval_episodes,
-                    seed=seed * 100000 + agent.total_steps,
-                    randomize_start=True,
-                )
-                last_eval_success = float(eval_stats["success_rate"])
-                curve_rows.append(
-                    {
-                        "mode": mode,
-                        "seed": seed,
-                        "episode": episode,
-                        "step": agent.total_steps,
-                        "eval_success_rate": round(last_eval_success, 4),
-                        "mean_return": round(float(eval_stats["mean_return"]), 4),
-                        "wall_rate": round(float(eval_stats["wall_rate"]), 4),
-                        "timeout_rate": round(float(eval_stats["timeout_rate"]), 4),
-                        "track_id": eval_track,
-                    }
-                )
-                score = (last_eval_success, float(eval_stats["mean_return"]))
-                if score > best_score:
-                    best_score = score
-                    agent.save(best_checkpoint)
-                if manager is not None:
-                    promoted = manager.update(
-                        {"success_rate": last_eval_success, "episodes": eval_episodes}
-                    )
-                    if promoted:
-                        stage_durations.append(
-                            {
-                                "stage": eval_track,
-                                "start_step": stage_start_step,
-                                "end_step": agent.total_steps,
-                                "steps": agent.total_steps - stage_start_step,
-                                "episodes": stage_episodes,
-                            }
-                        )
-                        print(
-                            f"[curriculum] seed={seed} step={agent.total_steps} "
-                            f"promoted {eval_track} -> {manager.current_track_id}"
-                        )
-                        stage_start_step = agent.total_steps
-                        stage_episodes = 0
-                next_eval_step += eval_interval_steps
-
-        logger.writerow(
-            {
-                "episode": episode,
-                "step": agent.total_steps,
-                "return": round(ep_return, 4),
-                "success": int(bool(info.get("success", False))),
-                "epsilon": round(agent.epsilon, 5),
-                "loss": round(last_loss, 6),
-                "eval_success_rate": round(last_eval_success, 4),
-                "track_id": track_id,
-                "seed": seed,
-                "q_mean": round(agent.last_q_mean, 6),
-                "target_syncs": agent.target_syncs,
-            }
-        )
-    log_fh.close()
-    agent.save(final_checkpoint)
-    if manager is not None:
-        stage_durations.append(
-            {
-                "stage": manager.current_stage,
-                "start_step": stage_start_step,
-                "end_step": agent.total_steps,
-                "steps": agent.total_steps - stage_start_step,
-                "episodes": stage_episodes,
-                "completed": False,
-            }
-        )
-
-    trained_steps = int(agent.total_steps)
-    if best_checkpoint.exists():
-        agent.load(best_checkpoint)
-    final_stats = evaluate_policy(
-        agent,
-        get_eval_env(base_track),
-        episodes=final_eval_episodes,
-        seed=seed * 7919 + 17,
-        randomize_start=True,
-    )
-
-    first_success_step = None
-    for row in curve_rows:
-        if str(row.get("track_id", base_track)) == base_track and float(row["eval_success_rate"]) >= 0.8:
-            first_success_step = int(row["step"])
-            break
-    final_stats.update(
-        {
-            "mode": mode,
-            "seed": seed,
-            "total_steps": trained_steps,
-            "best_eval_success_rate": float(best_score[0]),
-            "steps_to_80": first_success_step,
-            "stage_durations": stage_durations,
-            "curriculum_history": manager.history if manager is not None else [],
-            "curve": curve_rows,
-        }
-    )
-    save_config(cfg, output_dir / "config.yaml")
-    write_json(final_stats, output_dir / "eval.json")
-
-    summary_path = output_dir / "summary.csv"
-    summary_fields = [
-        "mode",
-        "seed",
-        "episode",
-        "step",
-        "eval_success_rate",
-        "mean_return",
-        "wall_rate",
-        "timeout_rate",
-        "track_id",
-    ]
-    with summary_path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=summary_fields)
-        writer.writeheader()
-        for row in curve_rows:
-            writer.writerow(row)
-    try:
-        plot_result_dir(output_dir)
-    except Exception as exc:  # pragma: no cover
-        print(f"warning: plotting failed: {exc}")
-    print(
-        f"[train] mode={mode} seed={seed} success={final_stats['success_rate']:.3f} "
-        f"return={final_stats['mean_return']:.2f} steps={final_stats['total_steps']}"
-    )
+    config = load_config(args.config)
+    curriculum = resolve(args.curriculum_spec)(config) if args.curriculum_spec else None
+    train(config, config["seed"] if args.seed is None else args.seed, args.steps, args.output,
+          env_factory=resolve(args.env_spec) if args.env_spec else None, curriculum=curriculum,
+          eval_interval=args.eval_interval, eval_episodes=args.eval_episodes, resume=args.resume)
 
 
 if __name__ == "__main__":
