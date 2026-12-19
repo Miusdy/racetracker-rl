@@ -38,11 +38,13 @@
 |---|---|---|
 | E0 随机策略基线 | 3 种子 × 100 回合 | 成功率 0%，撞墙率 100%，平均回报 2.63 |
 | E1 表格 QL 对照 | 3 种子，状态数 6400 | 成功率 **90.33% ± 3.86%**（0.85 / 0.94 / 0.92），平均回报 180.82 |
+| E2 DQN 无塑形 | 3 种子，各 40k 步，hard 赛道 | 成功率 **100%**，平均回报 241.22 ± 2.14，达到 80% 步数均为 4000 |
+| E3 DQN 有塑形 | 3 种子，各 40k 步，hard 赛道 | 成功率 **100%**，平均回报 241.43 ± 2.06，达到 80% 步数 4000 / 8000 / 4000 |
 | E4 课程学习 vs 直接训练 | 3 种子，各 40k 步，最终 100 回合评测 | 课程学习成功率 **94.67%**，直接训练 **100%**；直接训练达到 80% 所需步数更少 |
 
 说明：
 
-- DQN 正式 E2/E3 多种子评测结果尚未入库，当前已完成 DQN 训练入口、CartPole 冒烟和 RaceEnv 集成冒烟。
+- E2/E3 仅切换 `reward.shaping_beta`（0 ↔ 1），其余超参、种子与评测协议一致；在当前 40k 步设置下两者均达到 100% 成功率。
 - E6（PPO 3 种子）与 E7（CarRacing）为进阶选做项，代码与配置已提供，正式结果待补。
 - 所有实验配置与结果目录遵循 `config.yaml`、`summary.csv`、`curve.png`、`eval.json` 约定。
 
@@ -60,7 +62,7 @@ scripts/       train.py, train_race.py, train_tabular.py, train_ppo.py,
                train_carracing.py, evaluate.py, ablate.py, baseline_random.py,
                run_curriculum_experiment.py, state_space_stats.py,
                plot_results.py, check_env.py, common.py
-configs/       实验配置（dqn/, dqn_hard.yaml, tabular.yaml, curriculum.yaml,
+configs/       实验配置（dqn/, dqn_no_shaping.yaml, dqn_shaping.yaml, dqn_hard.yaml, tabular.yaml, curriculum.yaml,
                ppo.yaml, ppo_race.yaml, carracing.yaml）
 results/       E0/E1/E4 结果、配置、曲线与评测 JSON
 tests/         pytest 单元与集成测试
@@ -187,7 +189,7 @@ python scripts/ablate.py --help
 
 `configs/dqn/` 下的配置（如 `cartpole.yaml`、`race.yaml`）遵循 `racetrack_rl/utils/config.py` 的严格 schema，必须包含 `seed`、`reward`、`env`、`agent` 四个顶层段，并做默认值合并与类型/范围校验。
 
-`configs/dqn_hard.yaml`、`curriculum.yaml`、`tabular.yaml`、`ppo*.yaml`、`carracing.yaml` 为实验脚本配置，包含 `training`、`curriculum`、`mode` 等扩展段，由对应训练脚本读取。
+`configs/dqn_no_shaping.yaml`、`dqn_shaping.yaml`、`dqn_hard.yaml`、`curriculum.yaml`、`tabular.yaml`、`ppo*.yaml`、`carracing.yaml` 为实验脚本配置，包含 `training`、`curriculum`、`mode` 等扩展段，由对应训练脚本读取。
 
 核心配置示例（严格 schema）：
 
@@ -239,7 +241,6 @@ agent:
 
 ## 已知限制与后续工作
 
-- 正式 DQN E2/E3 多种子赛道评测结果待补，当前已完成训练链路与集成冒烟。
 - `docs/advanced.md`、E6（PPO 3 种子）、E7（CarRacing 结果）与 checkpoint Release 上传待补。
 - CarRacing 依赖 `box2d`，未安装时相关测试与脚本按约定跳过，不影响主线验收。
 - 训练默认 `render_mode=None`；服务器无显示环境需设置上文中的 dummy 环境变量。

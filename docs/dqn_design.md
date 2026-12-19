@@ -37,5 +37,7 @@ python scripts/evaluate.py --checkpoint runs/dqn-straight/best.pt --env-spec scr
 
 ## 实验
 
-E2/E3 使用相同超参、种子 0/1/2 和评测协议，仅切换 `reward.shaping_beta`。
-正式实验须在团队环境上复跑，并按项目规范保存配置、汇总 CSV、曲线和评测 JSON。
+E2/E3 使用相同超参、种子 0/1/2 和评测协议，仅切换 `reward.shaping_beta`
+（`configs/dqn_no_shaping.yaml` 为 0，`configs/dqn_shaping.yaml` 为 1）。
+结果已入库 `results/dqn_no_shaping/` 与 `results/dqn_shaping/`：3 种子最终
+100 回合评测成功率均为 100%，平均回报分别为 241.22 ± 2.14 与 241.43 ± 2.06。
