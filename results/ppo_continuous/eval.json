@@ -1,0 +1,62 @@
+{
+  "aggregate": {
+    "mean_return_mean": 212.28371823355747,
+    "success_rate_mean": 1.0
+  },
+  "experiment": "E6_ppo_continuous",
+  "per_seed": [
+    {
+      "env_type": "race",
+      "episodes": 50.0,
+      "mean_length": 201.0,
+      "mean_return": 212.2649383725486,
+      "mean_steps": 201.0,
+      "seed": 0,
+      "std_return": 0.008245969567627532,
+      "success_ci_high": 1.0,
+      "success_ci_low": 0.9286499658256813,
+      "success_rate": 1.0,
+      "timeout_rate": 0.0,
+      "total_steps": 40960,
+      "update_count": 8,
+      "wall_rate": 0.0
+    },
+    {
+      "env_type": "race",
+      "episodes": 50.0,
+      "mean_length": 188.0,
+      "mean_return": 211.4441218349864,
+      "mean_steps": 188.0,
+      "seed": 1,
+      "std_return": 0.019498428901818517,
+      "success_ci_high": 1.0,
+      "success_ci_low": 0.9286499658256813,
+      "success_rate": 1.0,
+      "timeout_rate": 0.0,
+      "total_steps": 40960,
+      "update_count": 32,
+      "wall_rate": 0.0
+    },
+    {
+      "env_type": "race",
+      "episodes": 50.0,
+      "mean_length": 203.72,
+      "mean_return": 213.14209449313736,
+      "mean_steps": 203.72,
+      "seed": 2,
+      "std_return": 0.19085895428121377,
+      "success_ci_high": 1.0,
+      "success_ci_low": 0.9286499658256813,
+      "success_rate": 1.0,
+      "timeout_rate": 0.0,
+      "total_steps": 40960,
+      "update_count": 8,
+      "wall_rate": 0.0
+    }
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ]
+}
