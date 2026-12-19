@@ -404,10 +404,22 @@ def test_cli_text(tmp_path, capsys):
     assert "success_rate_mean:" in capsys.readouterr().out
 
 
-def test_cli_default_spec_missing_returns_one(tmp_path, capsys):
-    code = evaluate_script.main(["--episodes", "1", "--out", str(tmp_path / "eval")])
+def test_cli_default_env_spec_works(tmp_path, capsys):
+    code = evaluate_script.main([
+        "--agent-spec", f"{__name__}:make_agent",
+        "--episodes", "1", "--seeds", "0", "--out", str(tmp_path / "eval"),
+    ])
+    assert code == 0
+    assert "eval_json:" in capsys.readouterr().out
+
+
+def test_cli_missing_env_spec_returns_one(tmp_path, capsys):
+    code = evaluate_script.main([
+        "--env-spec", "no_such_module_xyz:make_env",
+        "--agent-spec", f"{__name__}:make_agent",
+        "--episodes", "1", "--out", str(tmp_path / "eval"),
+    ])
     assert code == 1
-    # After integrating PR #3 the default env module exists but has no make_env factory.
     assert "error:" in capsys.readouterr().err
 
 

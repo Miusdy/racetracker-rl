@@ -8,3 +8,4 @@ checkpoints/
 *.npz
 *.log
 .DS_Store
+results/figures/
