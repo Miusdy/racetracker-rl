@@ -152,7 +152,7 @@ t = cross(A − O, s) / cross(D, s),    u = cross(A − O, D) / cross(D, s)
 | 4 | 刹车 | 0.0 | −0.6 |
 
 - `action_mode="continuous"`：`Box(-1, 1, (2,), float32)`，顺序 `(steer, longitudinal)`。
-- 两种模式在环境内部都解码为同一组连续控制量 `(steer, longitudinal)`，共用一套车辆物理；非法形状、非有限值、越界动作抛 `ValueError`。
+- 两种模式在环境内部都解码为同一组连续控制量 `(steer, longitudinal)`，共用一套车辆物理；非法形状、非有限值、越界动作抛 `ValueError`。离散动作须为有限整数（Python `int` 或 NumPy 整数类型，也允许单元素整数数组）；小数（如 `1.7`、`1.0`）、`NaN`/`Inf`、布尔、字符串等会在转换前被拒绝并抛 `ValueError`，不会静默截断成合法动作。
 
 ---
 

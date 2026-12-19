@@ -326,12 +326,19 @@ class RaceEnv(gym.Env):
     def _decode_action(self, action: Any) -> tuple[float, float]:
         """把离散/连续动作解码为 ``(steer, longitudinal)`` 连续控制量。"""
         if self.action_mode == "discrete5":
-            if isinstance(action, np.ndarray):
-                if action.size != 1:
-                    raise ValueError(f"离散动作必须是单个整数，收到形状 {action.shape}")
-                index = int(action.reshape(-1)[0])
-            else:
-                index = int(action)
+            raw: Any = action
+            if isinstance(raw, np.ndarray):
+                if raw.size != 1:
+                    raise ValueError(f"离散动作必须是单个整数，收到形状 {raw.shape}")
+                raw = raw.reshape(-1)[0]
+            # 先校验再转换：仅接受整数类型（Python int / numpy 整数）。
+            # 不能用 int(...) 直接转换：小数（如 1.7）会被静默截断成合法动作，
+            # 非有限值、布尔、字符串等也应视为无效动作。
+            if isinstance(raw, (bool, np.bool_)) or not isinstance(raw, (int, np.integer)):
+                raise ValueError(
+                    f"离散动作必须为有限整数，收到 {type(raw).__name__}: {raw!r}"
+                )
+            index = int(raw)
             if not 0 <= index < len(DISCRETE_ACTIONS):
                 raise ValueError(
                     f"离散动作越界：{index}，应在 [0, {len(DISCRETE_ACTIONS) - 1}] 内"

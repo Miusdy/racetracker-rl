@@ -112,6 +112,33 @@ def test_invalid_arguments(dummy_reward) -> None:
     with pytest.raises(ValueError):
         RaceEnv(make_track("straight", width=0.5), dummy_reward)
 
+    # 离散动作必须为有限整数：小数不能被 int(...) 静默截断成合法动作
+    env = RaceEnv(make_track("straight"), dummy_reward)
+    env.reset(seed=0)
+    with pytest.raises(ValueError):
+        env.step(1.7)
+    for bad_action in (
+        1.5,
+        1.0,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        True,
+        "1",
+        np.array(1.7),
+        np.array([1.7], dtype=np.float32),
+        np.array([1.0]),
+    ):
+        with pytest.raises(ValueError):
+            env.step(bad_action)
+    # 非法动作不应推进环境状态：之后传入合法整数仍能正常走第一步
+    _obs, _reward, _term, _trunc, info = env.step(1)
+    assert info["step"] == 1
+    # numpy 整数 / 单元素整数数组仍然合法
+    env.reset(seed=0)
+    env.step(np.int64(3))
+    env.step(np.array([2], dtype=np.int64))
+
 
 # ---------------------------------------------------------------------------
 # reset / 观测
