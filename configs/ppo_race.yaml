@@ -1,0 +1,32 @@
+seed: 0
+reward:
+  alive_reward: 0.1
+  forward_coeff: 0.5
+  finish_reward: 100.0
+  wall_penalty: -10.0
+  shaping_beta: 1.0
+  gamma: 0.99
+env:
+  type: race
+  track_id: medium
+  max_steps: 300
+  action_mode: continuous
+agent:
+  type: ppo
+  hidden_sizes: [64, 64]
+  lr: 0.0003
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_coef: 0.2
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  n_steps: 1024
+  epochs: 10
+  minibatch_size: 64
+  seed: 0
+training:
+  total_steps: 40960
+  eval_interval_steps: 8192
+  eval_episodes: 10
+  final_eval_episodes: 50

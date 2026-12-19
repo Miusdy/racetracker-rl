@@ -1,0 +1,92 @@
+{
+  "aggregate": {
+    "mean_return_mean": 180.8196436847994,
+    "success_rate_mean": 0.9033333333333333,
+    "success_rate_std": 0.03858612300930075
+  },
+  "env": {
+    "action_mode": "discrete5",
+    "max_steps": 500,
+    "randomize_start": true,
+    "track_id": "easy"
+  },
+  "experiment": "E1_tabular_ql",
+  "per_seed": [
+    {
+      "best_eval_success_rate": 1.0,
+      "episodes": 100.0,
+      "mean_length": 182.44,
+      "mean_return": 171.85778822793534,
+      "mean_steps": 182.44,
+      "seed": 0,
+      "state_space_size": 6400,
+      "std_return": 55.81539029973273,
+      "success_ci_high": 0.906940968088377,
+      "success_ci_low": 0.7671626666784216,
+      "success_rate": 0.85,
+      "timeout_rate": 0.0,
+      "total_steps": 155779,
+      "wall_rate": 0.15
+    },
+    {
+      "best_eval_success_rate": 0.95,
+      "episodes": 100.0,
+      "mean_length": 189.09,
+      "mean_return": 185.7601067510056,
+      "mean_steps": 189.09,
+      "seed": 1,
+      "state_space_size": 6400,
+      "std_return": 38.74652597993803,
+      "success_ci_high": 0.9722142547333433,
+      "success_ci_low": 0.8752303146877748,
+      "success_rate": 0.94,
+      "timeout_rate": 0.0,
+      "total_steps": 121145,
+      "wall_rate": 0.06
+    },
+    {
+      "best_eval_success_rate": 1.0,
+      "episodes": 100.0,
+      "mean_length": 192.64,
+      "mean_return": 184.84103607545723,
+      "mean_steps": 192.64,
+      "seed": 2,
+      "state_space_size": 6400,
+      "std_return": 38.15508424675086,
+      "success_ci_high": 0.9589070305141891,
+      "success_ci_low": 0.8500173312059693,
+      "success_rate": 0.92,
+      "timeout_rate": 0.0,
+      "total_steps": 127930,
+      "wall_rate": 0.08
+    }
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "state_space": {
+    "full_7ray_5bin_config": {
+      "distance_bins": 5,
+      "heading_bins": 5,
+      "n_rays": 7,
+      "ray_bins": 5,
+      "speed_bins": 4
+    },
+    "full_7ray_5bin_states": 7812500,
+    "tabular_config": {
+      "distance_bins": 5,
+      "heading_bins": 5,
+      "n_rays_total": 7,
+      "ray_bins": 4,
+      "ray_indices": [
+        2,
+        3,
+        4
+      ],
+      "speed_bins": 4
+    },
+    "tabular_states": 6400
+  }
+}

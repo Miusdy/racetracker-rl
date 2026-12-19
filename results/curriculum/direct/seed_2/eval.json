@@ -1,0 +1,131 @@
+{
+  "best_eval_success_rate": 1.0,
+  "curriculum_history": [],
+  "curve": [
+    {
+      "episode": 0,
+      "eval_success_rate": 0.0,
+      "mean_return": 50.0,
+      "mode": "direct",
+      "seed": 2,
+      "step": 0,
+      "timeout_rate": 1.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 97,
+      "eval_success_rate": 1.0,
+      "mean_return": 238.1481,
+      "mode": "direct",
+      "seed": 2,
+      "step": 4000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 189,
+      "eval_success_rate": 1.0,
+      "mean_return": 236.7463,
+      "mode": "direct",
+      "seed": 2,
+      "step": 8000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 282,
+      "eval_success_rate": 1.0,
+      "mean_return": 237.2733,
+      "mode": "direct",
+      "seed": 2,
+      "step": 12000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 353,
+      "eval_success_rate": 1.0,
+      "mean_return": 236.574,
+      "mode": "direct",
+      "seed": 2,
+      "step": 16000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 379,
+      "eval_success_rate": 1.0,
+      "mean_return": 239.0531,
+      "mode": "direct",
+      "seed": 2,
+      "step": 20000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 401,
+      "eval_success_rate": 1.0,
+      "mean_return": 241.4917,
+      "mode": "direct",
+      "seed": 2,
+      "step": 24000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 423,
+      "eval_success_rate": 0.7,
+      "mean_return": 205.3677,
+      "mode": "direct",
+      "seed": 2,
+      "step": 28000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.3
+    },
+    {
+      "episode": 442,
+      "eval_success_rate": 1.0,
+      "mean_return": 232.0727,
+      "mode": "direct",
+      "seed": 2,
+      "step": 32000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.0
+    },
+    {
+      "episode": 464,
+      "eval_success_rate": 0.1,
+      "mean_return": 136.7558,
+      "mode": "direct",
+      "seed": 2,
+      "step": 36000,
+      "timeout_rate": 0.0,
+      "track_id": "hard",
+      "wall_rate": 0.9
+    }
+  ],
+  "episodes": 100.0,
+  "mean_length": 251.59,
+  "mean_return": 241.58933241024343,
+  "mean_steps": 251.59,
+  "mode": "direct",
+  "seed": 2,
+  "stage_durations": [],
+  "std_return": 0.8247040666132626,
+  "steps_to_80": 4000,
+  "success_ci_high": 0.9999999999999999,
+  "success_ci_low": 0.9630051925239981,
+  "success_rate": 1.0,
+  "timeout_rate": 0.0,
+  "total_steps": 40000,
+  "wall_rate": 0.0
+}

@@ -1,0 +1,11 @@
+mode,seed,episode,step,eval_success_rate,mean_return,wall_rate,timeout_rate,track_id
+curriculum,1,0,0,0.0,50.0,0.0,1.0,straight
+curriculum,1,90,4000,1.0,160.5125,0.0,0.0,straight
+curriculum,1,202,8000,0.95,153.1517,0.05,0.0,straight
+curriculum,1,282,12000,1.0,193.5366,0.0,0.0,easy
+curriculum,1,331,16000,1.0,192.2572,0.0,0.0,easy
+curriculum,1,360,20000,1.0,215.0067,0.0,0.0,medium
+curriculum,1,385,24000,0.85,200.6058,0.15,0.0,medium
+curriculum,1,409,28000,0.7,210.1021,0.3,0.0,hard
+curriculum,1,428,32000,1.0,236.1664,0.0,0.0,hard
+curriculum,1,447,36000,0.75,213.9638,0.25,0.0,hard
