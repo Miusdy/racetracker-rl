@@ -407,7 +407,8 @@ def test_cli_text(tmp_path, capsys):
 def test_cli_default_spec_missing_returns_one(tmp_path, capsys):
     code = evaluate_script.main(["--episodes", "1", "--out", str(tmp_path / "eval")])
     assert code == 1
-    assert "无法导入工厂模块" in capsys.readouterr().err
+    # After integrating PR #3 the default env module exists but has no make_env factory.
+    assert "error:" in capsys.readouterr().err
 
 
 def test_cli_bad_seeds_returns_one(tmp_path, capsys):

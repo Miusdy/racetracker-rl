@@ -236,3 +236,20 @@ def test_gamma_match_accepts_equal_values():
     cfg = resolve_config(raw)
     assert cfg["reward"]["gamma"] == 0.95
     assert cfg["agent"]["gamma"] == 0.95
+
+
+def test_optional_env_factory_fields():
+    raw = _raw()
+    raw["env"].update({
+        "id": "CartPole-v1",
+        "factory": "pkg.mod:make_env",
+        "curriculum_factory": "pkg.mod:make_curriculum",
+    })
+    cfg = resolve_config(raw)
+    assert cfg["env"]["id"] == "CartPole-v1"
+    assert cfg["env"]["factory"] == "pkg.mod:make_env"
+    assert cfg["env"]["curriculum_factory"] == "pkg.mod:make_curriculum"
+
+    bad = _raw_with("env", "factory", "")
+    with pytest.raises(ConfigError, match=r"env\.factory"):
+        resolve_config(bad)

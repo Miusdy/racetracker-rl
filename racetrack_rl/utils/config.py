@@ -30,6 +30,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_steps": 1000,
         "n_rays": 7,
         "render_mode": None,
+        "id": None,
+        "factory": None,
+        "curriculum_factory": None,
     },
     "agent": {
         "name": "dqn",
@@ -198,6 +201,14 @@ def _validate_env(cfg: Mapping[str, Any], source: str) -> None:
     _check_choice(
         sec, "env", "render_mode", source, {None, "human", "rgb_array"}
     )
+    for key in ("id", "factory", "curriculum_factory"):
+        value = sec.get(key)
+        if value is not None and (
+            not isinstance(value, str) or not value.strip()
+        ):
+            raise ConfigError(
+                f"{source}: env.{key} 必须是非空字符串或 null，收到 {value!r}"
+            )
 
 
 def _validate_agent(cfg: Mapping[str, Any], source: str) -> None:
